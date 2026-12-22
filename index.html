@@ -55,9 +55,15 @@
         .profile-avatar-placeholder { width: 120px; height: 120px; border-radius: 50%; background: #e5e7eb; display: flex; align-items: center; justify-content: center; font-size: 40px; color: #9ca3af; border: 3px solid #f59e0b; }
         .payroll-table td input { border: none; background: transparent; text-align: right; width: 100%; padding: 4px; }
         .payroll-table td input:focus { outline: 2px solid #f59e0b; border-radius: 4px; }
-        .report-logo { max-height: 60px; margin-bottom: 8px; }
+        .report-logo { width: 88px; height: 88px; object-fit: contain; margin: 0 auto 8px; }
         .document-header { text-align: center; margin-bottom: 15px; }
-        .document-header img { max-height: 70px; display: block; margin: 0 auto 5px; }
+        .document-header img { display: block; }
+        .school-arabic { font-size: 19px; font-weight: 700; line-height: 1.5; color: #0a2e2c; }
+        .school-name { font-size: 18px; line-height: 1.25; color: #0a2e2c; }
+        .section-arabic { font-size: 16px; font-weight: 600; margin-top: 4px; color: #0a2e2c; }
+        .section-english { font-size: 13px; font-weight: 700; margin-top: 2px; color: #0a2e2c; }
+        .school-motto { font-size: 12px; font-style: italic; margin-top: 7px; color: #78350f; }
+        .school-tagline { font-size: 11px; font-weight: 600; margin-top: 3px; color: #0a2e2c; }
         .sig-canvas { border: 1px solid #ccc; background: white; width: 100%; height: 120px; }
         table.min-w-full th { text-align: left; padding: 8px; background: #f9fafb; font-weight: 600; }
         table.min-w-full td { padding: 8px; border-top: 1px solid #f1f5f9; }
@@ -563,8 +569,8 @@
     <div id="resultSignatureModal" class="modal">
         <div class="modal-content relative" style="max-width:700px;">
             <span class="close-modal-x" onclick="closeModal('resultSignatureModal')">&times;</span>
-            <h3 class="text-xl font-bold mb-1">Result Slip Signatures</h3>
-            <p class="text-sm text-gray-500 mb-4">Draw the two signatures below before printing the result slip.</p>
+            <h3 class="text-xl font-bold mb-1">Result Report Signatures</h3>
+            <p class="text-sm text-gray-500 mb-4">Draw the two signatures below before printing the full report card.</p>
             <div class="border rounded-lg p-3 bg-gray-50 mb-3">
                 <label class="block font-bold mb-2">Class Teacher's Signature:</label>
                 <canvas id="teacherSigCanvas" class="sig-canvas"></canvas>
@@ -583,7 +589,7 @@
             </div>
             <div class="flex gap-3">
                 <button id="cancelResultSigBtn" class="bg-gray-300 text-gray-800 font-bold py-2 rounded-xl flex-1">Cancel</button>
-                <button id="confirmResultSigBtn" class="apply-btn py-2 rounded-xl flex-1">Save &amp; Print Result Slip</button>
+                <button id="confirmResultSigBtn" class="apply-btn py-2 rounded-xl flex-1">Save &amp; Print Full Report</button>
             </div>
         </div>
     </div>
@@ -1748,20 +1754,37 @@
             var student = schoolData.students.find(function(s) { return s.id == studentId; });
             if (!student) { showToast('Student not found', true); return; }
             var subjectsResults = schoolData.results.filter(function(r) { return r.student_id == studentId && r.term === term && r.year == year; });
-            var extra = schoolData.resultExtras.find(function(e) { return e.student_id == studentId && e.term === term && e.year === year; }) || { remarks: '' };
+            var extra = schoolData.resultExtras.find(function(e) { return e.student_id == studentId && e.term === term && e.year === year; }) ||
+                { qualities: {}, days_present: 0, remarks: '' };
             var totalMarks = subjectsResults.reduce(function(s, sub) { return s + (sub.total || 0); }, 0);
             var avg = subjectsResults.length ? (totalMarks / subjectsResults.length).toFixed(1) : 0;
             var grade = avg >= 80 ? 'A' : avg >= 70 ? 'B' : avg >= 60 ? 'C' : avg >= 50 ? 'D' : 'F';
             var gradeLabel = grade === 'A' ? 'Excellent' : grade === 'B' ? 'Very Good' : grade === 'C' ? 'Good' : grade === 'D' ? 'Fair' : 'Needs Improvement';
             var remarks = extra.remarks || gradeLabel;
             var daysPresent = extra.days_present || 0;
+            var classStudents = schoolData.students.filter(function(s) { return s.academic_class === student.academic_class; });
+            var classAverages = classStudents.map(function(s) {
+                var scores = schoolData.results.filter(function(r) { return r.student_id == s.id && r.term === term && r.year == year; });
+                var scoreTotal = scores.reduce(function(sum, sub) { return sum + (sub.total || 0); }, 0);
+                return { id: s.id, avg: scores.length ? scoreTotal / scores.length : 0 };
+            }).sort(function(a, b) { return b.avg - a.avg; });
+            var overallPosition = classAverages.findIndex(function(entry) { return entry.id == studentId; }) + 1;
             var slipNo = 'AFWA/RES/' + String(Date.now()).slice(-7);
             var subjectRows = subjectsResults.map(function(sub, idx) {
                 var total = (sub.ca1 || 0) + (sub.ca2 || 0) + (sub.exam || 0);
                 var grd = total >= 80 ? 'A' : total >= 70 ? 'B' : total >= 60 ? 'C' : total >= 50 ? 'D' : 'F';
-                return `<tr><td style="text-align:center;color:#9ca3af;">${idx + 1}</td><td style="font-weight:600;">${escapeHtml(sub.subject)}</td><td class="text-center">${(sub.ca1 || 0)}</td><td class="text-center">${(sub.ca2 || 0)}</td><td class="text-center">${(sub.exam || 0)}</td><td class="text-center" style="font-weight:700;">${total}</td><td class="text-center"><span class="grade-badge grade-${grd}">${grd}</span></td></tr>`;
+                var scores = classStudents.map(function(s) {
+                    var result = schoolData.results.find(function(r) { return r.student_id == s.id && r.term === term && r.year == year && r.subject === sub.subject; });
+                    return { id: s.id, score: result ? (result.total || 0) : 0 };
+                }).sort(function(a, b) { return b.score - a.score; });
+                var position = scores.findIndex(function(entry) { return entry.id == studentId; }) + 1;
+                var remark = grd === 'A' ? 'Excellent' : grd === 'B' ? 'Good' : grd === 'C' ? 'Average' : 'Needs Improvement';
+                return `<tr><td style="text-align:center;color:#9ca3af;">${idx + 1}</td><td style="font-weight:600;">${escapeHtml(sub.subject)}</td><td class="text-center">${(sub.ca1 || 0)}</td><td class="text-center">${(sub.ca2 || 0)}</td><td class="text-center">${(sub.exam || 0)}</td><td class="text-center" style="font-weight:700;">${total}</td><td class="text-center"><span class="grade-badge grade-${grd}">${grd}</span></td><td class="text-center">${position || '—'}</td><td>${remark}</td></tr>`;
             }).join('');
-            if (!subjectRows) subjectRows = `<tr><td colspan="7" style="text-align:center;padding:24px;color:#999;font-style:italic;">No subject records available for this term.</td></tr>`;
+            if (!subjectRows) subjectRows = `<tr><td colspan="9" style="text-align:center;padding:24px;color:#999;font-style:italic;">No subject records available for this term.</td></tr>`;
+            var qualityRows = QUALITIES.map(function(q) {
+                return `<tr><td>${escapeHtml(q)}</td><td>${escapeHtml(QUALITIES_ARABIC[q] || '')}</td><td>${escapeHtml((extra.qualities && extra.qualities[q]) || 'Good')}</td></tr>`;
+            }).join('');
             var teacherSigHtml = teacherSig ? `<img src="${teacherSig}" style="max-height:60px;max-width:180px;" alt="Teacher Signature">` : '';
             var headSigHtml = headSig ? `<img src="${headSig}" style="max-height:60px;max-width:180px;" alt="Headteacher Signature">` : '';
             var slipHtml = `<!DOCTYPE html>
@@ -1778,12 +1801,17 @@ body { font-family: 'Inter', sans-serif; background: linear-gradient(135deg, #f4
 .corner.bl { bottom: 12px; left: 12px; border-right: none; border-top: none; border-bottom-left-radius: 14px; }
 .corner.br { bottom: 12px; right: 12px; border-left: none; border-top: none; border-bottom-right-radius: 14px; }
 .watermark { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-25deg); font-family: 'Cinzel', serif; font-size: 130px; font-weight: 700; color: #0a2e2c; opacity: 0.035; letter-spacing: 8px; pointer-events: none; white-space: nowrap; }
-.header { display: flex; align-items: center; gap: 18px; padding-bottom: 18px; border-bottom: 2px double #0a2e2c; margin-bottom: 18px; position: relative; z-index: 2; }
-.header img { width: 82px; height: 82px; object-fit: cover; border-radius: 50%; border: 3px solid #f59e0b; padding: 4px; background: #fff; }
-.header-text { flex: 1; }
-.header-text h1 { font-family: 'Cinzel', serif; font-size: 22px; color: #0a2e2c; letter-spacing: 2px; line-height: 1.1; }
-.header-text h2 { font-size: 14px; color: #f59e0b; letter-spacing: 3px; text-transform: uppercase; margin-top: 2px; font-weight: 600; }
-.header-text .address { font-size: 11px; color: #6b7280; margin-top: 4px; }
+.header { display: flex; flex-direction: column; align-items: center; gap: 7px; padding-bottom: 18px; border-bottom: 2px double #0a2e2c; margin-bottom: 18px; position: relative; z-index: 2; text-align: center; }
+.header img { width: 88px; height: 88px; object-fit: contain; border-radius: 50%; border: 3px solid #f59e0b; padding: 4px; background: #fff; }
+.header-text { width: 100%; }
+.header-text h1 { font-family: 'Cinzel', serif; font-size: 20px; color: #0a2e2c; letter-spacing: 1.5px; line-height: 1.2; }
+.header-text .school-arabic { font-size: 20px; font-weight: 700; color: #0a2e2c; line-height: 1.5; }
+.header-text h2 { font-size: 14px; color: #0a2e2c; letter-spacing: 1px; text-transform: uppercase; margin-top: 4px; font-weight: 700; }
+.header-text .section-arabic { font-size: 17px; color: #0a2e2c; margin-top: 5px; }
+.header-text .section-english { font-size: 13px; color: #0a2e2c; font-weight: 700; letter-spacing: 0.5px; margin-top: 2px; }
+.header-text .motto { font-size: 12px; color: #78350f; font-style: italic; margin-top: 8px; }
+.header-text .tagline { font-size: 11px; color: #0a2e2c; font-weight: 600; margin-top: 3px; }
+.header-text .address { font-size: 11px; color: #6b7280; margin-top: 7px; }
 .slip-title { background: linear-gradient(90deg, #0a2e2c 0%, #134e4a 100%); color: #fff; text-align: center; padding: 10px 0; border-radius: 10px; margin-bottom: 20px; letter-spacing: 4px; font-weight: 600; font-size: 15px; text-transform: uppercase; position: relative; z-index: 2; }
 .slip-title::before, .slip-title::after { content: '✦'; color: #f59e0b; margin: 0 12px; }
 .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 30px; background: #f9fafb; border-left: 4px solid #f59e0b; border-radius: 10px; padding: 16px 20px; margin-bottom: 20px; position: relative; z-index: 2; }
@@ -1825,7 +1853,15 @@ table tbody tr:last-child td { border-bottom: none; }
 <div class="slip-wrap"><div class="slip-inner">
 <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
 <div class="watermark">AFWA</div>
-<div class="header"><img src="logo.jpg" alt="School Logo" onerror="this.style.display='none'"><div class="header-text"><h1>AL-ISTIQAAMAH FLYING WINGS ACADEMY</h1><h2>Official Result Slip</h2><div class="address">No. 10 Federal Government Layout, Samaru, Zaria, Kaduna State | 08072550691 | 07025553245 | 08084816590</div></div></div>
+<div class="header"><img src="logo.jpg" alt="School Logo" onerror="this.style.display='none'"><div class="header-text">
+<div class="school-arabic" lang="ar" dir="rtl">أَكَادِيمِيَّةُ الِاسْتِقَامَةِ أَجْنِحَةُ التَّحْلِيقِ، نِيجِيرِيَا</div>
+<h1>AL-ISTIQAAMAH FLYING WINGS ACADEMY, NIGERIA (AFWAN)</h1>
+<div class="section-arabic" lang="ar" dir="rtl">قِسْمُ التَّعْلِيمِ الْإِسْلَامِيِّ الْمُتَكَامِلِ</div>
+<div class="section-english">INTEGRATED ISLAMIC EDUCATION SECTION (IIES)</div>
+<div class="motto">Motto: “The best of mankind are those who are most beneficial to humanity”</div>
+<div class="tagline">Giving Wings to Faith, Knowledge, Excellence, Islamic Value and Service to Humanity.</div>
+<div class="address">No. 10 Federal Government Layout, Samaru, Zaria, Kaduna State | 08072550691 | 07025553245 | 08084816590</div>
+</div></div>
 <div class="slip-title">Terminal Result Slip</div>
 <div class="meta">
 <div class="row"><span class="label">Student Name</span><span class="value">${escapeHtml(student.name)}</span></div>
@@ -1834,15 +1870,19 @@ table tbody tr:last-child td { border-bottom: none; }
 <div class="row"><span class="label">Section</span><span class="value">${escapeHtml(student.section || '—')}</span></div>
 <div class="row"><span class="label">Academic Term</span><span class="value">${term} ${year}</span></div>
 <div class="row"><span class="label">Days Present</span><span class="value">${daysPresent}</span></div>
+<div class="row"><span class="label">Overall Position</span><span class="value">${overallPosition} / ${classAverages.length}</span></div>
 <div class="row"><span class="label">Slip No.</span><span class="value">${slipNo}</span></div>
 <div class="row"><span class="label">Date Issued</span><span class="value">${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' })}</span></div>
 </div>
-<table><thead><tr><th style="width:36px;">#</th><th>Subject</th><th style="text-align:center;">CA1 (20)</th><th style="text-align:center;">CA2 (20)</th><th style="text-align:center;">Exam (60)</th><th style="text-align:center;">Total (100)</th><th style="text-align:center;">Grade</th></tr></thead><tbody>${subjectRows}</tbody></table>
+<h3>Performance in Subjects</h3>
+<table><thead><tr><th style="width:36px;">#</th><th>Subject</th><th style="text-align:center;">CA1 (20)</th><th style="text-align:center;">CA2 (20)</th><th style="text-align:center;">Exam (60)</th><th style="text-align:center;">Total (100)</th><th style="text-align:center;">Grade</th><th style="text-align:center;">Position</th><th>Remark</th></tr></thead><tbody>${subjectRows}</tbody></table>
 <div class="performance-summary">
 <div class="perf-box"><div class="label">Average Score</div><div class="value">${avg}%</div><div class="sub">Overall</div></div>
 <div class="perf-box"><div class="label">Overall Grade</div><div class="value">${grade}</div><div class="sub">${gradeLabel}</div></div>
 <div class="perf-box"><div class="label">Subjects Taken</div><div class="value">${subjectsResults.length}</div><div class="sub">Total</div></div>
 </div>
+<h3>Personal &amp; Social Qualities / الصفات الشخصية والاجتماعية</h3>
+<table><thead><tr><th>Quality</th><th>الصفة</th><th>Grade</th></tr></thead><tbody>${qualityRows}</tbody></table>
 <div class="remarks-box"><strong>Class Teacher's Remarks:</strong> ${escapeHtml(remarks)}</div>
 <div class="footer-area">
 <div class="signature-block"><div class="signature-line">${teacherSigHtml}</div><div class="signature-label">Class Teacher</div></div>
@@ -1867,7 +1907,9 @@ table tbody tr:last-child td { border-bottom: none; }
             var students = schoolData.students, currentYear = new Date().getFullYear();
             var html = '<div class="card p-6 bg-white rounded-2xl shadow"><h2 class="text-2xl font-bold mb-4">📋 Student Report Card / كشف الدرجات</h2>';
             if (adminMode) html += '<div class="filter-row"><select id="resultSectionFilter"><option value="all">All Sections</option>' + SECTIONS.map(function(s) { return '<option>' + s + '</option>'; }).join('') + '</select><select id="resultClassFilter"><option value="all">All Classes</option>' + CLASSES.map(function(c) { return '<option>' + c + '</option>'; }).join('') + '</select><input id="resultSearch" placeholder="🔍 Search student" class="flex-1"></div><select id="resultStudentSelect" class="border p-3 w-full mb-4 rounded-xl"></select>';
-            html += '<div id="termTabs" class="flex gap-2 mb-5 flex-wrap"></div><div id="reportCardContainer"></div><div class="flex gap-3 mt-5 no-print"><button id="printReportBtn" class="apply-btn px-6 py-2 rounded-full"><i class="fas fa-print mr-2"></i>Print Full Report</button><button id="printResultSlipBtn" class="apply-btn px-6 py-2 rounded-full bg-emerald-600"><i class="fas fa-receipt mr-2"></i>Print Result Slip</button></div></div>';
+            if (!adminMode) html += '<div class="flex gap-2 mb-4"><label for="parentYearSelect" class="font-medium">Year:</label><input type="number" id="parentYearSelect" value="' + currentYear + '" class="border p-2 rounded w-28"><button id="parentLoadResultBtn" class="apply-btn px-4 py-2 rounded">Load Result</button></div>';
+            html += '<div id="termTabs" class="flex gap-2 mb-5 flex-wrap"></div><div id="reportCardContainer"></div><div class="flex gap-3 mt-5 no-print"><button id="printReportBtn" class="apply-btn px-6 py-2 rounded-full"><i class="fas fa-print mr-2"></i>' + (adminMode ? 'Print Full Report' : 'Print Result Slip') + '</button>' +
+                (adminMode ? '<button id="printResultSlipBtn" class="apply-btn px-6 py-2 rounded-full bg-emerald-600"><i class="fas fa-receipt mr-2"></i>Print Result Slip</button>' : '') + '</div></div>';
             document.getElementById('mainContent').innerHTML = html;
             if (adminMode) {
                 document.getElementById('resultSectionFilter').addEventListener('change', filterStudents);
@@ -1875,7 +1917,15 @@ table tbody tr:last-child td { border-bottom: none; }
                 document.getElementById('resultSearch').addEventListener('input', filterStudents);
                 document.getElementById('resultStudentSelect').addEventListener('change', function(e) { renderReportCard(e.target.value); });
             }
-            var currentTerm = '1st Term';
+            var currentTerm = '1st Term', selectedYear = currentYear;
+            if (!adminMode) {
+                document.getElementById('parentLoadResultBtn').addEventListener('click', function() {
+                    var year = parseInt(document.getElementById('parentYearSelect').value, 10);
+                    if (!Number.isInteger(year)) { showToast('Enter a valid year', true); return; }
+                    selectedYear = year;
+                    renderReportCard(currentUser.studentId);
+                });
+            }
 
             function filterStudents() {
                 if (!adminMode) return;
@@ -1902,7 +1952,7 @@ table tbody tr:last-child td { border-bottom: none; }
                 if (!sid) return;
                 var student = schoolData.students.find(function(s) { return s.id == sid; });
                 if (!student) return;
-                var term = currentTerm, year = currentYear;
+                var term = currentTerm, year = selectedYear;
                 var subjectsResults = schoolData.results.filter(function(r) { return r.student_id == sid && r.term === term && r.year == year; });
                 var extra = schoolData.resultExtras.find(function(e) { return e.student_id == sid && e.term === term && e.year === year; }) || { qualities: {}, days_present: 0, remarks: '' };
                 var totalMarks = subjectsResults.reduce(function(s, sub) { return s + (sub.total || 0); }, 0);
@@ -1924,24 +1974,25 @@ table tbody tr:last-child td { border-bottom: none; }
                     }).sort(function(a, b) { return b.score - a.score; });
                     subjectRanks[sub.subject] = allScores.findIndex(function(sc) { return sc.id == sid; }) + 1;
                 });
-                var cardHtml = '<div class="report-card-container"><div class="document-header"><img src="logo.jpg" alt="School Logo" class="report-logo" onerror="this.style.display=\'none\'"><h3 class="text-xl font-bold">Al‑Istiqaamah Flying Wings Academy</h3><p class="text-gray-600">' + term + ' | ' + year + '</p></div><div class="grid grid-cols-2 gap-2 mb-4"><div><strong>Name:</strong> ' + escapeHtml(student.name) + '</div><div><strong>Reg No:</strong> ' + escapeHtml(student.reg_number) + '</div><div><strong>Class:</strong> ' + escapeHtml(student.academic_class) + '</div><div><strong>Days Present:</strong> <span class="editable-attendance" data-field="days_present" data-student="' + sid + '" data-term="' + term + '" data-year="' + year + '">' + (extra.days_present || 0) + '</span></div><div><strong>Overall Position:</strong> ' + overallRank + ' / ' + totalStudents + '</div></div><h4 class="font-bold mt-3">📚 Performance in subjects / الإنجاز في الدروس</h4><div class="overflow-x-auto"><table class="w-full border mt-2"><thead><tr><th>Subject</th><th>CA1</th><th>CA2</th><th>Exam</th><th>Total</th><th>Grade</th><th>Position</th><th>Remark</th></tr></thead><tbody>' + subjectsResults.map(function(sub) {
+                var cardHtml = '<div class="report-card-container"><div class="document-header"><img src="logo.jpg" alt="School Logo" class="report-logo" onerror="this.style.display=\'none\'"><div class="school-arabic" lang="ar" dir="rtl">أَكَادِيمِيَّةُ الِاسْتِقَامَةِ أَجْنِحَةُ التَّحْلِيقِ، نِيجِيرِيَا</div><h3 class="school-name">AL-ISTIQAAMAH FLYING WINGS ACADEMY, NIGERIA (AFWAN)</h3><div class="section-arabic" lang="ar" dir="rtl">قِسْمُ التَّعْلِيمِ الْإِسْلَامِيِّ الْمُتَكَامِلِ</div><div class="section-english">INTEGRATED ISLAMIC EDUCATION SECTION (IIES)</div><p class="school-motto">Motto: “The best of mankind are those who are most beneficial to humanity”</p><p class="school-tagline">Giving Wings to Faith, Knowledge, Excellence, Islamic Value and Service to Humanity.</p><p class="text-gray-600">' + term + ' | ' + year + '</p></div><div class="grid grid-cols-2 gap-2 mb-4"><div><strong>Name:</strong> ' + escapeHtml(student.name) + '</div><div><strong>Reg No:</strong> ' + escapeHtml(student.reg_number) + '</div><div><strong>Class:</strong> ' + escapeHtml(student.academic_class) + '</div><div><strong>Days Present:</strong> <span class="editable-attendance" data-field="days_present" data-student="' + sid + '" data-term="' + term + '" data-year="' + year + '">' + (extra.days_present || 0) + '</span></div><div><strong>Overall Position:</strong> ' + overallRank + ' / ' + totalStudents + '</div></div><h4 class="font-bold mt-3">📚 Performance in subjects / الإنجاز في الدروس</h4><div class="overflow-x-auto"><table class="w-full border mt-2"><thead><tr><th>Subject</th><th>CA1</th><th>CA2</th><th>Exam</th><th>Total</th><th>Grade</th><th>Position</th><th>Remark</th></tr></thead><tbody>' + subjectsResults.map(function(sub) {
                     var total = (sub.ca1 || 0) + (sub.ca2 || 0) + (sub.exam || 0);
                     var grade = total >= 80 ? 'A' : total >= 70 ? 'B' : total >= 60 ? 'C' : total >= 50 ? 'D' : 'F';
                     var remark = grade == 'A' ? 'Excellent' : grade == 'B' ? 'Good' : grade == 'C' ? 'Average' : 'Needs Improvement';
                     var subRank = subjectRanks[sub.subject] || '—';
                     return '<tr><td class="font-medium">' + escapeHtml(sub.subject) + '</td><td class="text-center">' + (sub.ca1 || 0) + '</td><td class="text-center">' + (sub.ca2 || 0) + '</td><td class="text-center">' + (sub.exam || 0) + '</td><td class="font-bold text-center">' + total + '</td><td class="text-center">' + grade + '</td><td class="text-center">' + subRank + '</td><td class="text-center">' + remark + '</td></tr>';
                 }).join('') + '</tbody></table></div><h4 class="font-bold mt-4">🌟 Personal &amp; Social Qualities / الصفات الشخصية والاجتماعية</h4><div class="overflow-x-auto"><table class="w-full border mt-2"><thead><tr><th>Quality</th><th>الصفة</th><th>Grade</th></tr></thead><tbody>' + QUALITIES.map(function(q) {
-                    return '<tr><td>' + q + '</td><td>' + QUALITIES_ARABIC[q] + '</td><td><select class="quality-select" data-quality="' + q + '" data-student="' + sid + '" data-term="' + term + '" data-year="' + year + '">' + ['Excellent', 'Very Good', 'Good', 'Fair', 'Poor'].map(function(g) { return '<option ' + (g === ((extra.qualities && extra.qualities[q]) || 'Good') ? 'selected' : '') + '>' + g + '</option>'; }).join('') + '</select></td></tr>';
-                }).join('') + '</tbody></table></div><p class="mt-3"><strong>Remarks / ملاحظات:</strong> <span class="editable-remarks" data-field="remarks" data-student="' + sid + '" data-term="' + term + '" data-year="' + year + '">' + escapeHtml(extra.remarks || '') + '</span></p><div class="mt-4 text-center"><p class="font-bold">Average: ' + avg + '% (' + gradeStatus + ')</p></div><div class="flex justify-between mt-5 text-sm"><span>Teacher\'s Signature: ______________</span><span>Headteacher\'s Signature: ______________</span></div></div>';
+                    return '<tr><td>' + q + '</td><td>' + QUALITIES_ARABIC[q] + '</td><td>' + (adminMode ? '<select class="quality-select" data-quality="' + q + '" data-student="' + sid + '" data-term="' + term + '" data-year="' + year + '">' + ['Excellent', 'Very Good', 'Good', 'Fair', 'Poor'].map(function(g) { return '<option ' + (g === ((extra.qualities && extra.qualities[q]) || 'Good') ? 'selected' : '') + '>' + g + '</option>'; }).join('') + '</select>' : escapeHtml((extra.qualities && extra.qualities[q]) || 'Good')) + '</td></tr>';
+                }).join('') + '</tbody></table></div><p class="mt-3"><strong>Remarks / ملاحظات:</strong> <span class="editable-remarks" data-field="remarks" data-student="' + sid + '" data-term="' + term + '" data-year="' + year + '">' + escapeHtml(extra.remarks || '') + '</span></p><div class="mt-4 text-center"><p class="font-bold">Average: ' + avg + '% (' + gradeStatus + ')</p></div>' + (adminMode ? '<div class="flex justify-between mt-5 text-sm"><span>Teacher\'s Signature: ______________</span><span>Headteacher\'s Signature: ______________</span></div>' : '<div class="parent-school-stamp"><img src="stamp.png" alt="Official school stamp" onerror="this.style.display=\'none\'"><div>Official School Stamp</div></div>') + '</div>';
                 document.getElementById('reportCardContainer').innerHTML = cardHtml;
-                attachResultEditable(sid);
+                if (adminMode) attachResultEditable(sid);
                 document.getElementById('printReportBtn').onclick = function() {
                     const content = document.getElementById('reportCardContainer').innerHTML;
                     const win = window.open('', '_blank');
-                    win.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Report Card</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#111}table{width:100%;border-collapse:collapse;margin-top:8px}th,td{border:1px solid #999;padding:6px;font-size:13px}th{background:#f3f4f6}.report-logo{max-height:70px}h3,h4{margin:6px 0}.document-header{text-align:center;margin-bottom:15px}</style></head><body>' + content + '<scr' + 'ipt>window.onload=function(){window.print();};</scr' + 'ipt></body></html>');
+                    if (!win) { showToast('Please allow pop-ups to print the report card', true); return; }
+                    win.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Report Card</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#111}.report-card-container{padding:0}table{width:100%;border-collapse:collapse;margin-top:8px}th,td{border:1px solid #999;padding:6px;font-size:13px}th{background:#f3f4f6}.report-logo{width:88px;height:88px;object-fit:contain;margin:0 auto 8px}.document-header{text-align:center;margin-bottom:15px}.school-arabic{font-size:19px;font-weight:700;line-height:1.5;color:#0a2e2c}.school-name{font-size:18px;line-height:1.25;color:#0a2e2c}.section-arabic{font-size:16px;font-weight:600;margin-top:4px;color:#0a2e2c}.section-english{font-size:13px;font-weight:700;margin-top:2px;color:#0a2e2c}.school-motto{font-size:12px;font-style:italic;margin-top:7px;color:#78350f}.school-tagline{font-size:11px;font-weight:600;margin-top:3px;color:#0a2e2c}.parent-school-stamp{text-align:center;margin-top:28px}.parent-school-stamp img{display:block;width:100px;height:100px;object-fit:contain;margin:0 auto 5px}h3,h4{margin:6px 0}@media print{body{padding:0}.report-card-container{box-shadow:none}}</style></head><body>' + content + '<scr' + 'ipt>window.onload=function(){window.print();};</scr' + 'ipt></body></html>');
                     win.document.close();
                 };
-                document.getElementById('printResultSlipBtn').onclick = function() { openResultSignatureModal(sid, term, year); };
+                if (adminMode) document.getElementById('printResultSlipBtn').onclick = function() { openResultSignatureModal(sid, term, year); };
             }
 
             function attachResultEditable(sid) {
@@ -2979,40 +3030,17 @@ table tbody tr:last-child td { border-bottom: none; }
         //  PARENT FUNCTIONS
         // ============================================================
         async function parentResultViewSimple() {
-            var studentId = currentUser.studentId;
-            if (!studentId) { showToast('No student linked to this parent account', true); document.getElementById('mainContent').innerHTML = '<div class="card p-6 text-center text-red-600">No student linked. Please contact school admin.</div>'; return; }
-            var student = schoolData.students.find(function(s) { return s.id == studentId; });
-            if (!student) { showToast('Student data missing', true); return; }
-            var currentYear = new Date().getFullYear();
-            var html = '<div class="card p-6 bg-white rounded-2xl shadow"><h2 class="text-2xl font-bold mb-4">Result for ' + escapeHtml(student.name) + ' (' + escapeHtml(student.reg_number) + ')</h2><div class="flex gap-2 mb-4 flex-wrap"><select id="parentTermSelect" class="border p-2 rounded">' + TERMS.map(function(t) { return '<option>' + t + '</option>'; }).join('') + '</select><input type="number" id="parentYearSelect" value="' + currentYear + '" class="border p-2 rounded w-28"><button id="parentLoadResultBtn" class="apply-btn px-4 py-2 rounded">Load Result</button><button id="parentPrintResultBtn" class="apply-btn px-4 py-2 rounded bg-emerald-600">Print Result Slip</button></div><div id="parentResultContainer"></div></div>';
-            document.getElementById('mainContent').innerHTML = html;
-            async function loadResult() {
-                var term = document.getElementById('parentTermSelect').value;
-                var year = parseInt(document.getElementById('parentYearSelect').value);
-                var subjectsResults = schoolData.results.filter(function(r) { return r.student_id == studentId && r.term === term && r.year === year; });
-                var extra = schoolData.resultExtras.find(function(e) { return e.student_id == studentId && e.term === term && e.year === year; }) || { remarks: '' };
-                var totalMarks = subjectsResults.reduce(function(s, sub) { return s + (sub.total || 0); }, 0);
-                var avg = subjectsResults.length ? (totalMarks / subjectsResults.length).toFixed(1) : 0;
-                var grade = avg >= 80 ? 'A' : avg >= 70 ? 'B' : avg >= 60 ? 'C' : avg >= 50 ? 'D' : 'F';
-                var remarks = extra.remarks || (grade === 'A' ? 'Excellent' : grade === 'B' ? 'Good' : grade === 'C' ? 'Average' : 'Needs Improvement');
-                var resultHtml = '<div class="bg-white p-4 rounded shadow"><h3 class="font-bold text-lg">' + term + ' ' + year + '</h3><div class="overflow-x-auto"><table class="min-w-full border mt-2"><thead class="bg-gray-100"><tr><th>Subject</th><th>CA1</th><th>CA2</th><th>Exam</th><th>Total</th><th>Grade</th></tr></thead><tbody>' + subjectsResults.map(function(sub) {
-                    var total = (sub.ca1 || 0) + (sub.ca2 || 0) + (sub.exam || 0);
-                    var grd = total >= 80 ? 'A' : total >= 70 ? 'B' : total >= 60 ? 'C' : total >= 50 ? 'D' : 'F';
-                    return '<tr><td>' + escapeHtml(sub.subject) + '</td><td class="text-center">' + (sub.ca1 || 0) + '</td><td class="text-center">' + (sub.ca2 || 0) + '</td><td class="text-center">' + (sub.exam || 0) + '</td><td class="text-center font-bold">' + total + '</td><td class="text-center">' + grd + '</td></tr>';
-                }).join('') + '</tbody></table></div><p class="mt-3"><strong>Average:</strong> ' + avg + '% (' + grade + ')</p><p><strong>Remarks:</strong> ' + escapeHtml(remarks) + '</p></div>';
-                if (subjectsResults.length === 0) resultHtml = '<div class="bg-yellow-50 p-4 rounded">No results found for this term.</div>';
-                document.getElementById('parentResultContainer').innerHTML = resultHtml;
-                window.parentCurrentResult = { student: student, term: term, year: year, subjectsResults: subjectsResults, remarks: remarks, avg: avg, grade: grade };
+            if (!currentUser.studentId) {
+                showToast('No student linked to this parent account', true);
+                document.getElementById('mainContent').innerHTML =
+                    '<div class="card p-6 text-center text-red-600">No student linked. Please contact school admin.</div>';
+                return;
             }
-            document.getElementById('parentLoadResultBtn').addEventListener('click', loadResult);
-            document.getElementById('parentPrintResultBtn').addEventListener('click', function() {
-                if (window.parentCurrentResult) {
-                    openResultSignatureModal(window.parentCurrentResult.student.id, window.parentCurrentResult.term, window.parentCurrentResult.year);
-                } else {
-                    showToast('Load a result first', true);
-                }
-            });
-            loadResult();
+            if (!schoolData.students.some(function(s) { return s.id == currentUser.studentId; })) {
+                showToast('Student data missing', true);
+                return;
+            }
+            return enhancedResultView(false);
         }
 
         async function parentPaymentPortalView() {

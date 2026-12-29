@@ -866,6 +866,20 @@
         // ============================================================
         //  DATA REFRESH
         // ============================================================
+        async function fetchAllResults() {
+            var pageSize = 1000, from = 0, results = [];
+            while (true) {
+                var { data, error } = await supabaseClient.from('results')
+                    .select('*')
+                    .order('id', { ascending: true })
+                    .range(from, from + pageSize - 1);
+                if (error) throw error;
+                results = results.concat(data || []);
+                if (!data || data.length < pageSize) return results;
+                from += pageSize;
+            }
+        }
+
         async function refreshData() {
             showLoading(true);
             try {
@@ -875,7 +889,7 @@
                     supabaseClient.from('teachers').select('*'),
                     supabaseClient.from('profiles').select('*'),
                     supabaseClient.from('applications').select('*'),
-                    supabaseClient.from('results').select('*'),
+                    fetchAllResults().then(function(data) { return { data: data }; }),
                     supabaseClient.from('payments').select('*'),
                     supabaseClient.from('bank_transfers').select('*'),
                     supabaseClient.from('staff_appraisals').select('*'),
@@ -908,7 +922,10 @@
                 };
                 updateCarouselData();
                 if (currentUser) updateTopBar();
-            } catch (e) { console.error(e); } finally { showLoading(false); }
+            } catch (e) {
+                console.error('Failed to refresh school data:', e);
+                showToast('Unable to refresh school data. Please try again.', true);
+            } finally { showLoading(false); }
         }
 
         // ============================================================
@@ -2718,7 +2735,7 @@ table tbody tr:last-child td { border-bottom: none; }
             async function loadSubjects(sid) {
                 if (!sid) { document.getElementById('existingSubjectsList').innerHTML = ''; return; }
                 var term = document.getElementById('teacherTerm').value, year = parseInt(document.getElementById('teacherYear').value);
-                var existing = schoolData.results.filter(function(r) { return r.student_id == sid && r.term === term && r.year === year; });
+                var existing = schoolData.results.filter(function(r) { return r.student_id == sid && r.term === term && Number(r.year) === year; });
                 var container = document.getElementById('existingSubjectsList');
                 if (existing.length === 0) { container.innerHTML = '<p class="text-gray-500">No subjects added yet.</p>'; }
                 else { container.innerHTML = existing.map(function(r) { return '<div class="flex justify-between items-center bg-white p-2 rounded-xl shadow-sm mt-2 flex-wrap gap-2"><span class="font-medium">' + escapeHtml(r.subject) + '</span><span>CA1:' + r.ca1 + ' CA2:' + r.ca2 + ' Exam:' + r.exam + ' Total:' + r.total + '</span><button class="delete-subject-btn text-red-500" data-id="' + r.id + '">✕</button> <button class="edit-subject-btn text-blue-500 hover:text-blue-700" data-id="' + r.id + '" data-subject="' + escapeHtml(r.subject) + '" data-ca1="' + r.ca1 + '" data-ca2="' + r.ca2 + '" data-exam="' + r.exam + '">📝 Edit</button></div>'; }).join(''); }
@@ -2749,7 +2766,10 @@ table tbody tr:last-child td { border-bottom: none; }
                 var term = document.getElementById('teacherTerm').value, year = parseInt(document.getElementById('teacherYear').value);
                 showLoading(true);
                 try {
-                    var existing = schoolData.results.find(function(r) { return r.student_id == sid && r.term === term && r.year === year && r.subject === subject; });
+                    var existing = schoolData.results.find(function(r) {
+                        return r.student_id == sid && r.term === term && Number(r.year) === year &&
+                            String(r.subject || '').trim() === subject;
+                    });
                     if (existing) { showToast('Subject already entered for this term.', true); return; }
                     var { error } = await supabaseClient.from('results').insert([{ student_id: sid, term: term, year: year, subject: subject, ca1: ca1, ca2: ca2, exam: exam }]);
                     if (error) throw error;
@@ -2760,7 +2780,33 @@ table tbody tr:last-child td { border-bottom: none; }
                     document.getElementById('ca2Val').value = '';
                     document.getElementById('examVal').value = '';
                     loadSubjects(sid);
-                } catch (err) { showToast(err.message, true); } finally { showLoading(false); }
+                } catch (err) {
+                    if (err.code === '23505' && String(err.message).includes('results_student_id_subject_term_year_key')) {
+                        var { data: duplicateResult, error: lookupError } = await supabaseClient.from('results')
+                            .select('*')
+                            .eq('student_id', sid)
+                            .eq('term', term)
+                            .eq('year', year)
+                            .eq('subject', subject)
+                            .maybeSingle();
+                        if (lookupError) {
+                            console.error('Could not load the existing subject result:', lookupError);
+                            showToast('This subject is already recorded, but its result could not be loaded. Please contact an administrator.', true);
+                            return;
+                        }
+                        if (duplicateResult) {
+                            var duplicateIndex = schoolData.results.findIndex(function(r) { return r.id === duplicateResult.id; });
+                            if (duplicateIndex === -1) schoolData.results.push(duplicateResult);
+                            else schoolData.results[duplicateIndex] = duplicateResult;
+                            loadSubjects(sid);
+                            showToast('This subject is already entered for this term and year. Use Edit in the existing subject row.', true);
+                        } else {
+                            showToast('This subject is already recorded, but the result is not visible to your account. Please contact an administrator.', true);
+                        }
+                    } else {
+                        showToast(err.message, true);
+                    }
+                } finally { showLoading(false); }
             };
             document.getElementById('teacherStudentSelect').addEventListener('change', function(e) { loadSubjects(e.target.value); });
             document.getElementById('teacherTerm').addEventListener('change', function() { var sid = document.getElementById('teacherStudentSelect').value; if (sid) loadSubjects(sid); });

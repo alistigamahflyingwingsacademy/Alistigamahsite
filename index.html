@@ -1775,8 +1775,8 @@
                 { qualities: {}, days_present: 0, remarks: '' };
             var totalMarks = subjectsResults.reduce(function(s, sub) { return s + (sub.total || 0); }, 0);
             var avg = subjectsResults.length ? (totalMarks / subjectsResults.length).toFixed(1) : 0;
-            var grade = avg >= 80 ? 'A' : avg >= 70 ? 'B' : avg >= 60 ? 'C' : avg >= 50 ? 'D' : 'F';
-            var gradeLabel = grade === 'A' ? 'Excellent' : grade === 'B' ? 'Very Good' : grade === 'C' ? 'Good' : grade === 'D' ? 'Fair' : 'Needs Improvement';
+            var grade = avg >= 80 ? 'A' : avg >= 70 ? 'B' : avg >= 60 ? 'C' : avg >= 50 ? 'D' : avg >= 40 ? 'E' : 'F';
+            var gradeLabel = grade === 'A' ? 'Excellent' : grade === 'B' ? 'Very Good' : grade === 'C' ? 'Good' : grade === 'D' ? 'Fair' : grade === 'E' ? 'Pass' : 'Needs Improvement';
             var remarks = extra.remarks || gradeLabel;
             var daysPresent = extra.days_present || 0;
             var classStudents = schoolData.students.filter(function(s) { return s.academic_class === student.academic_class; });
@@ -1789,7 +1789,7 @@
             var slipNo = 'AFWA/RES/' + String(Date.now()).slice(-7);
             var subjectRows = subjectsResults.map(function(sub, idx) {
                 var total = (sub.ca1 || 0) + (sub.ca2 || 0) + (sub.exam || 0);
-                var grd = total >= 80 ? 'A' : total >= 70 ? 'B' : total >= 60 ? 'C' : total >= 50 ? 'D' : 'F';
+                var grd = total >= 80 ? 'A' : total >= 70 ? 'B' : total >= 60 ? 'C' : total >= 50 ? 'D' : total >= 40 ? 'E' : 'F';
                 var scores = classStudents.map(function(s) {
                     var result = schoolData.results.find(function(r) { return r.student_id == s.id && r.term === term && r.year == year && r.subject === sub.subject; });
                     return { id: s.id, score: result ? (result.total || 0) : 0 };
@@ -1847,6 +1847,7 @@ table tbody tr:last-child td { border-bottom: none; }
 .grade-B { background: #0891b2; }
 .grade-C { background: #f59e0b; }
 .grade-D { background: #f97316; }
+.grade-E { background: #b45309; }
 .grade-F { background: #dc2626; }
 .performance-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 22px; position: relative; z-index: 2; }
 .perf-box { background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%); border: 2px solid #f59e0b; border-radius: 12px; padding: 14px 10px; text-align: center; }
@@ -1974,7 +1975,7 @@ table tbody tr:last-child td { border-bottom: none; }
                 var extra = schoolData.resultExtras.find(function(e) { return e.student_id == sid && e.term === term && e.year === year; }) || { qualities: {}, days_present: 0, remarks: '' };
                 var totalMarks = subjectsResults.reduce(function(s, sub) { return s + (sub.total || 0); }, 0);
                 var avg = subjectsResults.length ? (totalMarks / subjectsResults.length).toFixed(1) : 0;
-                var gradeStatus = avg >= 80 ? 'Excellent' : avg >= 70 ? 'Very Good' : avg >= 60 ? 'Good' : avg >= 50 ? 'Fair' : 'Needs Improvement';
+                var gradeStatus = avg >= 80 ? 'A - Excellent' : avg >= 70 ? 'B - Very Good' : avg >= 60 ? 'C - Good' : avg >= 50 ? 'D - Fair' : avg >= 40 ? 'E - Pass' : 'F - Needs Improvement';
                 var classStudents = schoolData.students.filter(function(s) { return s.academic_class === student.academic_class; });
                 var classAverages = classStudents.map(function(s) {
                     var sResults = schoolData.results.filter(function(r) { return r.student_id == s.id && r.term === term && r.year == year; });
@@ -1993,7 +1994,7 @@ table tbody tr:last-child td { border-bottom: none; }
                 });
                 var cardHtml = '<div class="report-card-container"><div class="document-header"><img src="logo.jpg" alt="School Logo" class="report-logo" onerror="this.style.display=\'none\'"><div class="school-arabic" lang="ar" dir="rtl">أَكَادِيمِيَّةُ الِاسْتِقَامَةِ أَجْنِحَةُ التَّحْلِيقِ، نِيجِيرِيَا</div><h3 class="school-name">AL-ISTIQAAMAH FLYING WINGS ACADEMY, NIGERIA (AFWAN)</h3><div class="section-arabic" lang="ar" dir="rtl">قِسْمُ التَّعْلِيمِ الْإِسْلَامِيِّ الْمُتَكَامِلِ</div><div class="section-english">INTEGRATED ISLAMIC EDUCATION SECTION (IIES)</div><p class="school-motto">Motto: “The best of mankind are those who are most beneficial to humanity”</p><p class="school-tagline">Giving Wings to Faith, Knowledge, Excellence, Islamic Value and Service to Humanity.</p><p class="text-gray-600">' + term + ' | ' + year + '</p></div><div class="grid grid-cols-2 gap-2 mb-4"><div><strong>Name:</strong> ' + escapeHtml(student.name) + '</div><div><strong>Reg No:</strong> ' + escapeHtml(student.reg_number) + '</div><div><strong>Class:</strong> ' + escapeHtml(student.academic_class) + '</div><div><strong>Days Present:</strong> <span class="editable-attendance" data-field="days_present" data-student="' + sid + '" data-term="' + term + '" data-year="' + year + '">' + (extra.days_present || 0) + '</span></div><div><strong>Overall Position:</strong> ' + overallRank + ' / ' + totalStudents + '</div></div><h4 class="font-bold mt-3">📚 Performance in subjects / الإنجاز في الدروس</h4><div class="overflow-x-auto"><table class="w-full border mt-2"><thead><tr><th>Subject</th><th>CA1</th><th>CA2</th><th>Exam</th><th>Total</th><th>Grade</th><th>Position</th><th>Remark</th></tr></thead><tbody>' + subjectsResults.map(function(sub) {
                     var total = (sub.ca1 || 0) + (sub.ca2 || 0) + (sub.exam || 0);
-                    var grade = total >= 80 ? 'A' : total >= 70 ? 'B' : total >= 60 ? 'C' : total >= 50 ? 'D' : 'F';
+                    var grade = total >= 80 ? 'A' : total >= 70 ? 'B' : total >= 60 ? 'C' : total >= 50 ? 'D' : total >= 40 ? 'E' : 'F';
                     var remark = grade == 'A' ? 'Excellent' : grade == 'B' ? 'Good' : grade == 'C' ? 'Average' : 'Needs Improvement';
                     var subRank = subjectRanks[sub.subject] || '—';
                     return '<tr><td class="font-medium">' + escapeHtml(sub.subject) + '</td><td class="text-center">' + (sub.ca1 || 0) + '</td><td class="text-center">' + (sub.ca2 || 0) + '</td><td class="text-center">' + (sub.exam || 0) + '</td><td class="font-bold text-center">' + total + '</td><td class="text-center">' + grade + '</td><td class="text-center">' + subRank + '</td><td class="text-center">' + remark + '</td></tr>';
@@ -3038,7 +3039,7 @@ table tbody tr:last-child td { border-bottom: none; }
                     if (selectedSubject !== 'all') results = results.filter(function(r) { return r.subject === selectedSubject; });
                     var studentAverages = studentIds.map(function(sid) { var sr = results.filter(function(r) { return r.student_id === sid; }); return sr.length ? sr.reduce(function(s, r) { return s + (r.total || 0); }, 0) / sr.length : 0; });
                     var avgScore = studentAverages.length ? studentAverages.reduce(function(a, b) { return a + b; }, 0) / studentAverages.length : 0;
-                    var passCount = studentAverages.filter(function(s) { return s >= 50; }).length;
+                    var passCount = studentAverages.filter(function(s) { return s >= 40; }).length;
                     var passRate = studentAverages.length ? (passCount / studentAverages.length) * 100 : 0;
                     var subjectScores = {};
                     results.forEach(function(r) { if (!subjectScores[r.subject]) subjectScores[r.subject] = { total: 0, count: 0 }; subjectScores[r.subject].total += (r.total || 0); subjectScores[r.subject].count += 1; });

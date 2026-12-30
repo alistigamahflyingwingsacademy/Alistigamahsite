@@ -2769,9 +2769,9 @@ table tbody tr:last-child td { border-bottom: none; }
                 try {
                     var existing = schoolData.results.find(function(r) {
                         return r.student_id == sid && r.term === term && Number(r.year) === year &&
-                            String(r.subject || '').trim() === subject;
+                            String(r.subject || '').trim().toLowerCase() === subject.toLowerCase();
                     });
-                    if (existing) { showToast('Subject already entered for this term.', true); return; }
+                    if (existing) { showToast('Subject already entered for this term. Use Edit to change the marks.', true); return; }
                     var { error } = await supabaseClient.from('results').insert([{ student_id: sid, term: term, year: year, subject: subject, ca1: ca1, ca2: ca2, exam: exam }]);
                     if (error) throw error;
                     await refreshData();
@@ -2783,18 +2783,19 @@ table tbody tr:last-child td { border-bottom: none; }
                     loadSubjects(sid);
                 } catch (err) {
                     if (err.code === '23505' && String(err.message).includes('results_student_id_subject_term_year_key')) {
-                        var { data: duplicateResult, error: lookupError } = await supabaseClient.from('results')
+                        var { data: resultsForTerm, error: lookupError } = await supabaseClient.from('results')
                             .select('*')
                             .eq('student_id', sid)
                             .eq('term', term)
-                            .eq('year', year)
-                            .eq('subject', subject)
-                            .maybeSingle();
+                            .eq('year', year);
                         if (lookupError) {
                             console.error('Could not load the existing subject result:', lookupError);
                             showToast('This subject is already recorded, but its result could not be loaded. Please contact an administrator.', true);
                             return;
                         }
+                        var duplicateResult = (resultsForTerm || []).find(function(r) {
+                            return String(r.subject || '').trim().toLowerCase() === subject.toLowerCase();
+                        });
                         if (duplicateResult) {
                             var duplicateIndex = schoolData.results.findIndex(function(r) { return r.id === duplicateResult.id; });
                             if (duplicateIndex === -1) schoolData.results.push(duplicateResult);

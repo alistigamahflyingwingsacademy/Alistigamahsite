@@ -2445,7 +2445,7 @@ table tbody tr:last-child td { border-bottom: none; }
             function download(rows, filename) { var blob = new Blob([arrayToCsv(rows)], { type: 'text/csv;charset=utf-8;' }); var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); }
             document.getElementById('dlStudents').onclick = function() { var rows = [['ID', 'Reg No', 'Name', 'Parent', 'Section', 'Class', 'Term Fee']]; schoolData.students.forEach(function(s) { rows.push([s.id, s.reg_number, s.name, s.parent_name, s.section, s.academic_class, s.term_fee]); }); download(rows, 'students.csv'); };
             document.getElementById('dlStaff').onclick = function() { var rows = [['ID', 'Name', 'Role', 'Email', 'Assigned Class', 'Section', 'Salary']]; schoolData.teachers.forEach(function(t) { rows.push([t.id, t.name, t.role, t.email, t.assigned_class, t.section, t.salary]); }); schoolData.profiles.forEach(function(p) { if (p.role && p.role !== 'parent' && p.role !== 'applicant') rows.push([p.id, p.full_name, p.role, p.email, p.assigned_class, p.section, p.salary]); }); download(rows, 'staff.csv'); };
-            document.getElementById('dlResults').onclick = function() { var rows = [['Student ID', 'Subject', 'Term', 'Year', 'CA1', 'CA2', 'Exam', 'Total']]; schoolData.results.forEach(function(r) { rows.push([r.student_id, r.subject, r.term, r.year, r.ca1, r.ca2, r.exam, r.total]); }); download(rows, 'results.csv'); };
+            document.getElementById('dlResults').onclick = function() { var rows = [['Student ID', 'Reg No', 'Subject', 'Term', 'Year', 'CA1', 'CA2', 'Exam', 'Total']]; schoolData.results.forEach(function(r) { var student = schoolData.students.find(function(s) { return s.id == r.student_id; }); rows.push([r.student_id, r.reg_number || (student && student.reg_number), r.subject, r.term, r.year, r.ca1, r.ca2, r.exam, r.total]); }); download(rows, 'results.csv'); };
         }
 
         async function announceView() {
@@ -2724,6 +2724,7 @@ table tbody tr:last-child td { border-bottom: none; }
         // ============================================================
         async function teacherResultEntry() {
             var students = schoolData.students, currentYear = new Date().getFullYear();
+            function normalizeSubject(subject) { return String(subject || '').trim().toLowerCase(); }
             var html = '<div class="card p-6 bg-white rounded-2xl shadow"><h2 class="text-2xl font-bold mb-4">📝 Enter Subject Grades</h2><div class="filter-row"><select id="teacherTerm">' + TERMS.map(function(t) { return '<option>' + t + '</option>'; }).join('') + '</select><input id="teacherYear" type="number" value="' + currentYear + '" class="w-28"><select id="teacherSectionFilter"><option value="all">All Sections</option>' + SECTIONS.map(function(s) { return '<option>' + s + '</option>'; }).join('') + '</select><select id="teacherClassFilter"><option value="all">All Classes</option>' + CLASSES.map(function(c) { return '<option>' + c + '</option>'; }).join('') + '</select><input id="teacherSearch" placeholder="🔍 Search student" class="flex-1"></div><select id="teacherStudentSelect" class="border p-3 w-full mb-4 rounded-xl"><option value="">Select Student</option></select><div class="bg-gray-50 p-4 rounded-2xl"><div class="flex flex-wrap gap-2"><input id="newSubject" placeholder="Subject" class="flex-1 border rounded p-2"><input id="ca1Val" placeholder="CA1 (0-20)" type="number" class="w-24 border rounded p-2"><input id="ca2Val" placeholder="CA2 (0-20)" type="number" class="w-24 border rounded p-2"><input id="examVal" placeholder="Exam (0-60)" type="number" class="w-24 border rounded p-2"><button id="addSubjectGradeBtn" class="apply-btn px-4 py-2 rounded">+ Add</button></div><div id="existingSubjectsList" class="mt-4"></div></div></div>';
             document.getElementById('mainContent').innerHTML = html;
             function filterStudents() {
@@ -2765,14 +2766,16 @@ table tbody tr:last-child td { border-bottom: none; }
                 var exam = parseInt(document.getElementById('examVal').value) || 0;
                 if (ca1 < 0 || ca1 > 20 || ca2 < 0 || ca2 > 20 || exam < 0 || exam > 60) { showToast('Invalid marks: CA (0-20), Exam (0-60)', true); return; }
                 var term = document.getElementById('teacherTerm').value, year = parseInt(document.getElementById('teacherYear').value);
+                var student = students.find(function(s) { return s.id == sid; });
+                if (!student) { showToast('Selected student could not be found. Refresh the page and try again.', true); return; }
                 showLoading(true);
                 try {
                     var existing = schoolData.results.find(function(r) {
                         return r.student_id == sid && r.term === term && Number(r.year) === year &&
-                            String(r.subject || '').trim() === subject;
+                            normalizeSubject(r.subject) === normalizeSubject(subject);
                     });
-                    if (existing) { showToast('Subject already entered for this term.', true); return; }
-                    var { error } = await supabaseClient.from('results').insert([{ student_id: sid, term: term, year: year, subject: subject, ca1: ca1, ca2: ca2, exam: exam }]);
+                    if (existing) { showToast('This subject is already entered for this student, term, and year. Use Edit in the existing subject row to change the marks.', true); return; }
+                    var { error } = await supabaseClient.from('results').insert([{ student_id: sid, reg_number: student.reg_number, term: term, year: year, subject: subject, ca1: ca1, ca2: ca2, exam: exam }]);
                     if (error) throw error;
                     await refreshData();
                     showToast('Grade for ' + subject + ' added successfully');
@@ -2782,19 +2785,18 @@ table tbody tr:last-child td { border-bottom: none; }
                     document.getElementById('examVal').value = '';
                     loadSubjects(sid);
                 } catch (err) {
-                    if (err.code === '23505' && String(err.message).includes('results_student_id_subject_term_year_key')) {
-                        var { data: duplicateResult, error: lookupError } = await supabaseClient.from('results')
+                    if (err.code === '23505') {
+                        var { data: resultsForStudent, error: lookupError } = await supabaseClient.from('results')
                             .select('*')
                             .eq('student_id', sid)
                             .eq('term', term)
-                            .eq('year', year)
-                            .eq('subject', subject)
-                            .maybeSingle();
+                            .eq('year', year);
                         if (lookupError) {
                             console.error('Could not load the existing subject result:', lookupError);
-                            showToast('This subject is already recorded, but its result could not be loaded. Please contact an administrator.', true);
+                            showToast('The database rejected this grade as a duplicate, but the existing result could not be checked: ' + lookupError.message, true);
                             return;
                         }
+                        var duplicateResult = (resultsForStudent || []).find(function(r) { return normalizeSubject(r.subject) === normalizeSubject(subject); });
                         if (duplicateResult) {
                             var duplicateIndex = schoolData.results.findIndex(function(r) { return r.id === duplicateResult.id; });
                             if (duplicateIndex === -1) schoolData.results.push(duplicateResult);
@@ -2802,10 +2804,12 @@ table tbody tr:last-child td { border-bottom: none; }
                             loadSubjects(sid);
                             showToast('This subject is already entered for this term and year. Use Edit in the existing subject row.', true);
                         } else {
-                            showToast('This subject is already recorded, but the result is not visible to your account. Please contact an administrator.', true);
+                            showToast('The database rejected this grade as a duplicate, but the existing subject row is not visible. Refresh or contact an administrator.', true);
                         }
+                    } else if (err.code === 'PGRST204' || err.code === '42703') {
+                        showToast('The results table needs the reg_number column. Run the Supabase migration in the repository, then try again.', true);
                     } else {
-                        showToast(err.message, true);
+                        showToast(err.message || 'Unable to save this grade.', true);
                     }
                 } finally { showLoading(false); }
             };

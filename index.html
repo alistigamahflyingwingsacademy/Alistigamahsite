@@ -869,6 +869,16 @@
             return Number.isFinite(storedTotal) ? storedTotal : 0;
         }
 
+        function resultMatchesPeriod(result, studentId, term, year) {
+            return String(result.student_id) === String(studentId) &&
+                String(result.term || '').trim().toLowerCase() === String(term || '').trim().toLowerCase() &&
+                Number(result.year) === Number(year);
+        }
+
+        function resultMatchesSubject(result, subject) {
+            return String(result.subject || '').trim().toLowerCase() === String(subject || '').trim().toLowerCase();
+        }
+
         function closeModal(id) {
             const el = document.getElementById(id);
             if (el) el.style.display = 'none';
@@ -1782,8 +1792,8 @@
         async function printResultSlip(studentId, term, year, teacherSig, headSig) {
             var student = schoolData.students.find(function(s) { return s.id == studentId; });
             if (!student) { showToast('Student not found', true); return; }
-            var subjectsResults = schoolData.results.filter(function(r) { return r.student_id == studentId && r.term === term && r.year == year; });
-            var extra = schoolData.resultExtras.find(function(e) { return e.student_id == studentId && e.term === term && e.year === year; }) ||
+            var subjectsResults = schoolData.results.filter(function(r) { return resultMatchesPeriod(r, studentId, term, year); });
+            var extra = schoolData.resultExtras.find(function(e) { return resultMatchesPeriod(e, studentId, term, year); }) ||
                 { qualities: {}, days_present: 0, remarks: '' };
             var totalMarks = subjectsResults.reduce(function(s, sub) { return s + resultTotal(sub); }, 0);
             var avg = subjectsResults.length ? (totalMarks / subjectsResults.length).toFixed(1) : 0;
@@ -1793,7 +1803,7 @@
             var daysPresent = extra.days_present || 0;
             var classStudents = schoolData.students.filter(function(s) { return s.academic_class === student.academic_class; });
             var classAverages = classStudents.map(function(s) {
-                var scores = schoolData.results.filter(function(r) { return r.student_id == s.id && r.term === term && r.year == year; });
+                var scores = schoolData.results.filter(function(r) { return resultMatchesPeriod(r, s.id, term, year); });
                 var scoreTotal = scores.reduce(function(sum, sub) { return sum + resultTotal(sub); }, 0);
                 return { id: s.id, avg: scores.length ? scoreTotal / scores.length : 0 };
             }).sort(function(a, b) { return b.avg - a.avg; });
@@ -1803,7 +1813,7 @@
                 var total = resultTotal(sub);
                 var grd = total >= 80 ? 'A' : total >= 70 ? 'B' : total >= 60 ? 'C' : total >= 50 ? 'D' : total >= 40 ? 'E' : 'F';
                 var scores = classStudents.map(function(s) {
-                    var result = schoolData.results.find(function(r) { return r.student_id == s.id && r.term === term && r.year == year && r.subject === sub.subject; });
+                    var result = schoolData.results.find(function(r) { return resultMatchesPeriod(r, s.id, term, year) && resultMatchesSubject(r, sub.subject); });
                     return { id: s.id, score: result ? resultTotal(result) : 0 };
                 }).sort(function(a, b) { return b.score - a.score; });
                 var position = scores.findIndex(function(entry) { return entry.id == studentId; }) + 1;
@@ -1983,14 +1993,14 @@ table tbody tr:last-child td { border-bottom: none; }
                 var student = schoolData.students.find(function(s) { return s.id == sid; });
                 if (!student) return;
                 var term = currentTerm, year = selectedYear;
-                var subjectsResults = schoolData.results.filter(function(r) { return r.student_id == sid && r.term === term && r.year == year; });
-                var extra = schoolData.resultExtras.find(function(e) { return e.student_id == sid && e.term === term && e.year === year; }) || { qualities: {}, days_present: 0, remarks: '' };
+                var subjectsResults = schoolData.results.filter(function(r) { return resultMatchesPeriod(r, sid, term, year); });
+                var extra = schoolData.resultExtras.find(function(e) { return resultMatchesPeriod(e, sid, term, year); }) || { qualities: {}, days_present: 0, remarks: '' };
                 var totalMarks = subjectsResults.reduce(function(s, sub) { return s + resultTotal(sub); }, 0);
                 var avg = subjectsResults.length ? (totalMarks / subjectsResults.length).toFixed(1) : 0;
                 var gradeStatus = avg >= 80 ? 'A - Excellent' : avg >= 70 ? 'B - Very Good' : avg >= 60 ? 'C - Good' : avg >= 50 ? 'D - Fair' : avg >= 40 ? 'E - Pass' : 'F - Needs Improvement';
                 var classStudents = schoolData.students.filter(function(s) { return s.academic_class === student.academic_class; });
                 var classAverages = classStudents.map(function(s) {
-                    var sResults = schoolData.results.filter(function(r) { return r.student_id == s.id && r.term === term && r.year == year; });
+                    var sResults = schoolData.results.filter(function(r) { return resultMatchesPeriod(r, s.id, term, year); });
                     var sTotal = sResults.reduce(function(sum, sub) { return sum + resultTotal(sub); }, 0);
                     return { id: s.id, avg: sResults.length ? sTotal / sResults.length : 0 };
                 }).sort(function(a, b) { return b.avg - a.avg; });
@@ -1999,18 +2009,19 @@ table tbody tr:last-child td { border-bottom: none; }
                 var subjectRanks = {};
                 subjectsResults.forEach(function(sub) {
                     var allScores = classStudents.map(function(s) {
-                        var sSub = schoolData.results.find(function(r) { return r.student_id == s.id && r.term === term && r.year == year && r.subject === sub.subject; });
+                        var sSub = schoolData.results.find(function(r) { return resultMatchesPeriod(r, s.id, term, year) && resultMatchesSubject(r, sub.subject); });
                         return { id: s.id, score: sSub ? resultTotal(sSub) : 0 };
                     }).sort(function(a, b) { return b.score - a.score; });
                     subjectRanks[sub.subject] = allScores.findIndex(function(sc) { return sc.id == sid; }) + 1;
                 });
-                var cardHtml = '<div class="report-card-container"><div class="document-header"><img src="logo.jpg" alt="School Logo" class="report-logo" onerror="this.style.display=\'none\'"><div class="school-arabic" lang="ar" dir="rtl">أَكَادِيمِيَّةُ الِاسْتِقَامَةِ أَجْنِحَةُ التَّحْلِيقِ، نِيجِيرِيَا</div><h3 class="school-name">AL-ISTIQAAMAH FLYING WINGS ACADEMY, NIGERIA (AFWAN)</h3><div class="section-arabic" lang="ar" dir="rtl">قِسْمُ التَّعْلِيمِ الْإِسْلَامِيِّ الْمُتَكَامِلِ</div><div class="section-english">INTEGRATED ISLAMIC EDUCATION SECTION (IIES)</div><p class="school-motto">Motto: “The best of mankind are those who are most beneficial to humanity”</p><p class="school-tagline">Giving Wings to Faith, Knowledge, Excellence, Islamic Value and Service to Humanity.</p><p class="text-gray-600">' + term + ' | ' + year + '</p></div><div class="grid grid-cols-2 gap-2 mb-4"><div><strong>Name:</strong> ' + escapeHtml(student.name) + '</div><div><strong>Reg No:</strong> ' + escapeHtml(student.reg_number) + '</div><div><strong>Class:</strong> ' + escapeHtml(student.academic_class) + '</div><div><strong>Days Present:</strong> <span class="editable-attendance" data-field="days_present" data-student="' + sid + '" data-term="' + term + '" data-year="' + year + '">' + (extra.days_present || 0) + '</span></div><div><strong>Overall Position:</strong> ' + overallRank + ' / ' + totalStudents + '</div></div><h4 class="font-bold mt-3">📚 Performance in subjects / الإنجاز في الدروس</h4><div class="overflow-x-auto"><table class="w-full border mt-2"><thead><tr><th>Subject</th><th>CA1</th><th>CA2</th><th>Exam</th><th>Total</th><th>Grade</th><th>Position</th><th>Remark</th></tr></thead><tbody>' + subjectsResults.map(function(sub) {
+                var subjectRowsHtml = subjectsResults.length ? subjectsResults.map(function(sub) {
                     var total = resultTotal(sub);
                     var grade = total >= 80 ? 'A' : total >= 70 ? 'B' : total >= 60 ? 'C' : total >= 50 ? 'D' : total >= 40 ? 'E' : 'F';
                     var remark = grade == 'A' ? 'Excellent' : grade == 'B' ? 'Good' : grade == 'C' ? 'Average' : 'Needs Improvement';
                     var subRank = subjectRanks[sub.subject] || '—';
                     return '<tr><td class="font-medium">' + escapeHtml(sub.subject) + '</td><td class="text-center">' + (sub.ca1 || 0) + '</td><td class="text-center">' + (sub.ca2 || 0) + '</td><td class="text-center">' + (sub.exam || 0) + '</td><td class="font-bold text-center">' + total + '</td><td class="text-center">' + grade + '</td><td class="text-center">' + subRank + '</td><td class="text-center">' + remark + '</td></tr>';
-                }).join('') + '</tbody></table></div><h4 class="font-bold mt-4">🌟 Personal &amp; Social Qualities / الصفات الشخصية والاجتماعية</h4><div class="overflow-x-auto"><table class="w-full border mt-2"><thead><tr><th>Quality</th><th>الصفة</th><th>Grade</th></tr></thead><tbody>' + QUALITIES.map(function(q) {
+                }).join('') : '<tr><td colspan="8" class="text-center text-gray-500 py-4">No subject results found for ' + escapeHtml(term) + ' ' + escapeHtml(String(year)) + '. Check the selected term/year or ask the school to verify the saved result records.</td></tr>';
+                var cardHtml = '<div class="report-card-container"><div class="document-header"><img src="logo.jpg" alt="School Logo" class="report-logo" onerror="this.style.display=\'none\'"><div class="school-arabic" lang="ar" dir="rtl">أَكَادِيمِيَّةُ الِاسْتِقَامَةِ أَجْنِحَةُ التَّحْلِيقِ، نِيجِيرِيَا</div><h3 class="school-name">AL-ISTIQAAMAH FLYING WINGS ACADEMY, NIGERIA (AFWAN)</h3><div class="section-arabic" lang="ar" dir="rtl">قِسْمُ التَّعْلِيمِ الْإِسْلَامِيِّ الْمُتَكَامِلِ</div><div class="section-english">INTEGRATED ISLAMIC EDUCATION SECTION (IIES)</div><p class="school-motto">Motto: “The best of mankind are those who are most beneficial to humanity”</p><p class="school-tagline">Giving Wings to Faith, Knowledge, Excellence, Islamic Value and Service to Humanity.</p><p class="text-gray-600">' + term + ' | ' + year + '</p></div><div class="grid grid-cols-2 gap-2 mb-4"><div><strong>Name:</strong> ' + escapeHtml(student.name) + '</div><div><strong>Reg No:</strong> ' + escapeHtml(student.reg_number) + '</div><div><strong>Class:</strong> ' + escapeHtml(student.academic_class) + '</div><div><strong>Days Present:</strong> <span class="editable-attendance" data-field="days_present" data-student="' + sid + '" data-term="' + term + '" data-year="' + year + '">' + (extra.days_present || 0) + '</span></div><div><strong>Overall Position:</strong> ' + overallRank + ' / ' + totalStudents + '</div></div><h4 class="font-bold mt-3">📚 Performance in subjects / الإنجاز في الدروس</h4><div class="overflow-x-auto"><table class="w-full border mt-2"><thead><tr><th>Subject</th><th>CA1</th><th>CA2</th><th>Exam</th><th>Total</th><th>Grade</th><th>Position</th><th>Remark</th></tr></thead><tbody>' + subjectRowsHtml + '</tbody></table></div><h4 class="font-bold mt-4">🌟 Personal &amp; Social Qualities / الصفات الشخصية والاجتماعية</h4><div class="overflow-x-auto"><table class="w-full border mt-2"><thead><tr><th>Quality</th><th>الصفة</th><th>Grade</th></tr></thead><tbody>' + QUALITIES.map(function(q) {
                     return '<tr><td>' + q + '</td><td>' + QUALITIES_ARABIC[q] + '</td><td>' + (adminMode ? '<select class="quality-select" data-quality="' + q + '" data-student="' + sid + '" data-term="' + term + '" data-year="' + year + '">' + ['Excellent', 'Very Good', 'Good', 'Fair', 'Poor'].map(function(g) { return '<option ' + (g === ((extra.qualities && extra.qualities[q]) || 'Good') ? 'selected' : '') + '>' + g + '</option>'; }).join('') + '</select>' : escapeHtml((extra.qualities && extra.qualities[q]) || 'Good')) + '</td></tr>';
                 }).join('') + '</tbody></table></div><p class="mt-3"><strong>Remarks / ملاحظات:</strong> <span class="editable-remarks" data-field="remarks" data-student="' + sid + '" data-term="' + term + '" data-year="' + year + '">' + escapeHtml(extra.remarks || '') + '</span></p><div class="mt-4 text-center"><p class="font-bold">Average: ' + avg + '% (' + gradeStatus + ')</p></div>' + (adminMode ? '<div class="flex justify-between mt-5 text-sm"><span>Teacher\'s Signature: ______________</span><span>Headteacher\'s Signature: ______________</span></div>' : '<div class="parent-school-stamp"><img src="stamp.png" alt="Official school stamp" onerror="this.style.display=\'none\'"><div>Official School Stamp</div></div>') + '</div>';
                 document.getElementById('reportCardContainer').innerHTML = cardHtml;

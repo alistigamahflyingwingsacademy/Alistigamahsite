@@ -1950,24 +1950,55 @@ ${isPreNurseryClass(student.academic_class) ? '' : `<div class="row"><span class
             var students = schoolData.students, currentYear = new Date().getFullYear();
             var html = '<div class="card p-6 bg-white rounded-2xl shadow"><h2 class="text-2xl font-bold mb-4">📋 Student Report Card / كشف الدرجات</h2>';
             if (adminMode) html += '<div class="filter-row"><select id="resultSectionFilter"><option value="all">All Sections</option>' + SECTIONS.map(function(s) { return '<option>' + s + '</option>'; }).join('') + '</select><select id="resultClassFilter"><option value="all">All Classes</option>' + CLASSES.map(function(c) { return '<option>' + c + '</option>'; }).join('') + '</select><input id="resultSearch" placeholder="🔍 Search student" class="flex-1"></div><select id="resultStudentSelect" class="border p-3 w-full mb-4 rounded-xl"></select>';
-            html += '<div class="flex gap-2 mb-4"><label for="resultYearSelect" class="font-medium">Year:</label><input type="number" id="resultYearSelect" value="' + currentYear + '" class="border p-2 rounded w-28"><button id="loadResultYearBtn" class="apply-btn px-4 py-2 rounded">Load Result</button></div>';
+            html += '<div class="flex gap-2 mb-4"><label for="resultYearSelect" class="font-medium">Year:</label><select id="resultYearSelect" class="border p-2 rounded"><option value="">Loading years...</option></select><button id="loadResultYearBtn" class="apply-btn px-4 py-2 rounded">Load Result</button></div>';
             html += '<div id="termTabs" class="flex gap-2 mb-5 flex-wrap"></div><div id="reportCardContainer"></div><div class="flex gap-3 mt-5 no-print"><button id="printReportBtn" class="apply-btn px-6 py-2 rounded-full"><i class="fas fa-print mr-2"></i>' + (adminMode ? 'Print Full Report' : 'Print Result Slip') + '</button>' +
                 (adminMode ? '<button id="printResultSlipBtn" class="apply-btn px-6 py-2 rounded-full bg-emerald-600"><i class="fas fa-receipt mr-2"></i>Print Result Slip</button>' : '') + '</div></div>';
             document.getElementById('mainContent').innerHTML = html;
             var currentTerm = '1st Term', selectedYear = currentYear;
+            function updateResultYears(studentId) {
+                var availableYears = schoolData.results.concat(schoolData.resultExtras)
+                    .filter(function(result) {
+                        return String(result.student_id) === String(studentId) &&
+                            result.year !== null && result.year !== undefined && String(result.year).trim() !== '';
+                    })
+                    .map(function(result) { return Number(result.year); })
+                    .filter(function(year) { return Number.isInteger(year); });
+                availableYears = Array.from(new Set(availableYears)).sort(function(a, b) { return b - a; });
+                var yearSelect = document.getElementById('resultYearSelect');
+                var loadButton = document.getElementById('loadResultYearBtn');
+                if (!availableYears.length) {
+                    yearSelect.innerHTML = '<option value="">No result years available</option>';
+                    yearSelect.disabled = true;
+                    loadButton.disabled = true;
+                    selectedYear = currentYear;
+                    return;
+                }
+                selectedYear = availableYears.includes(selectedYear) ? selectedYear :
+                    availableYears.includes(currentYear) ? currentYear : availableYears[0];
+                yearSelect.innerHTML = availableYears.map(function(year) {
+                    return '<option value="' + year + '">' + year + '</option>';
+                }).join('');
+                yearSelect.value = String(selectedYear);
+                yearSelect.disabled = false;
+                loadButton.disabled = false;
+            }
             if (adminMode) {
                 document.getElementById('resultSectionFilter').addEventListener('change', filterStudents);
                 document.getElementById('resultClassFilter').addEventListener('change', filterStudents);
                 document.getElementById('resultSearch').addEventListener('input', filterStudents);
-                document.getElementById('resultStudentSelect').addEventListener('change', function(e) { renderReportCard(e.target.value); });
+                document.getElementById('resultStudentSelect').addEventListener('change', function(e) {
+                    updateResultYears(e.target.value);
+                    renderReportCard(e.target.value);
+                });
             }
             document.getElementById('loadResultYearBtn').addEventListener('click', function() {
-                var year = parseInt(document.getElementById('resultYearSelect').value, 10);
+                var year = Number(document.getElementById('resultYearSelect').value);
                 if (!Number.isInteger(year)) { showToast('Enter a valid year', true); return; }
                 selectedYear = year;
                 var studentId = adminMode ? document.getElementById('resultStudentSelect').value : currentUser && currentUser.studentId;
                 renderReportCard(studentId);
             });
+            if (!adminMode) updateResultYears(currentUser && currentUser.studentId);
 
             function filterStudents() {
                 if (!adminMode) return;
@@ -1975,8 +2006,14 @@ ${isPreNurseryClass(student.academic_class) ? '' : `<div class="row"><span class
                 var filtered = students.filter(function(s) { return (section === 'all' || s.section === section) && (classVal === 'all' || s.academic_class === classVal) && (s.name.toLowerCase().includes(search) || (s.reg_number || '').toLowerCase().includes(search)); });
                 var select = document.getElementById('resultStudentSelect');
                 select.innerHTML = filtered.map(function(s) { return '<option value="' + s.id + '">' + escapeHtml(s.name) + ' (' + escapeHtml(s.reg_number) + ')</option>'; }).join('');
-                if (filtered.length) renderReportCard(filtered[0].id);
-                else document.getElementById('reportCardContainer').innerHTML = '<p class="text-gray-500">No students match the filter.</p>';
+                if (filtered.length) {
+                    updateResultYears(filtered[0].id);
+                    renderReportCard(filtered[0].id);
+                }
+                else {
+                    updateResultYears(null);
+                    document.getElementById('reportCardContainer').innerHTML = '<p class="text-gray-500">No students match the filter.</p>';
+                }
             }
 
             function renderTermTabs(selectedTerm) {

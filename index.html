@@ -882,6 +882,23 @@
             return String(result.subject || '').trim().toLowerCase() === String(subject || '').trim().toLowerCase();
         }
 
+        function getSubjectPosition(studentId, subject, term, year) {
+            var student = schoolData.students.find(function(s) { return String(s.id) === String(studentId); });
+            if (!student) return null;
+            var classmates = schoolData.students.filter(function(s) {
+                return s.academic_class === student.academic_class && s.section === student.section;
+            });
+            var scoredClassmates = classmates.map(function(s) {
+                var result = schoolData.results.find(function(r) {
+                    return resultMatchesPeriod(r, s.id, term, year) && resultMatchesSubject(r, subject);
+                });
+                return result ? { id: String(s.id), score: resultTotal(result) } : null;
+            }).filter(function(entry) { return entry !== null; });
+            var studentScore = scoredClassmates.find(function(entry) { return entry.id === String(studentId); });
+            if (!studentScore) return null;
+            return 1 + scoredClassmates.filter(function(entry) { return entry.score > studentScore.score; }).length;
+        }
+
         function closeModal(id) {
             const el = document.getElementById(id);
             if (el) el.style.display = 'none';
@@ -1815,11 +1832,7 @@
             var subjectRows = subjectsResults.map(function(sub, idx) {
                 var total = resultTotal(sub);
                 var grd = total >= 80 ? 'A' : total >= 70 ? 'B' : total >= 60 ? 'C' : total >= 50 ? 'D' : total >= 40 ? 'E' : 'F';
-                var scores = classStudents.map(function(s) {
-                    var result = schoolData.results.find(function(r) { return resultMatchesPeriod(r, s.id, term, year) && resultMatchesSubject(r, sub.subject); });
-                    return { id: s.id, score: result ? resultTotal(result) : 0 };
-                }).sort(function(a, b) { return b.score - a.score; });
-                var position = scores.findIndex(function(entry) { return entry.id == studentId; }) + 1;
+                var position = getSubjectPosition(studentId, sub.subject, term, year);
                 var remark = grd === 'A' ? 'Excellent' : grd === 'B' ? 'Good' : grd === 'C' ? 'Average' : 'Needs Improvement';
                 return `<tr><td style="text-align:center;color:#9ca3af;">${idx + 1}</td><td style="font-weight:600;">${escapeHtml(sub.subject)}</td><td class="text-center">${(sub.ca1 || 0)}</td><td class="text-center">${(sub.ca2 || 0)}</td><td class="text-center">${(sub.exam || 0)}</td><td class="text-center" style="font-weight:700;">${total}</td><td class="text-center"><span class="grade-badge grade-${grd}">${grd}</span></td><td class="text-center">${position || '—'}</td><td>${remark}</td></tr>`;
             }).join('');
@@ -2047,11 +2060,7 @@ ${isPreNurseryClass(student.academic_class) ? '' : `<div class="row"><span class
                 var totalStudents = classAverages.length;
                 var subjectRanks = {};
                 subjectsResults.forEach(function(sub) {
-                    var allScores = classStudents.map(function(s) {
-                        var sSub = schoolData.results.find(function(r) { return resultMatchesPeriod(r, s.id, term, year) && resultMatchesSubject(r, sub.subject); });
-                        return { id: s.id, score: sSub ? resultTotal(sSub) : 0 };
-                    }).sort(function(a, b) { return b.score - a.score; });
-                    subjectRanks[sub.subject] = allScores.findIndex(function(sc) { return sc.id == sid; }) + 1;
+                    subjectRanks[sub.subject] = getSubjectPosition(sid, sub.subject, term, year);
                 });
                 var subjectRowsHtml = subjectsResults.length ? subjectsResults.map(function(sub) {
                     var total = resultTotal(sub);

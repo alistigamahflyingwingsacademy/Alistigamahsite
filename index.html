@@ -711,6 +711,7 @@
                 <input type="hidden" id="editGradeId" />
                 <div class="space-y-3">
                     <div><label class="block text-sm font-medium">Subject</label><input type="text" id="editSubject" class="border p-2 w-full rounded" disabled /></div>
+                    <div><label class="block text-sm font-medium">Result Year</label><input type="number" id="editYear" min="1900" max="9999" step="1" class="border p-2 w-full rounded" required /></div>
                     <div><label class="block text-sm font-medium">CA1 (0-20)</label><input type="number" id="editCa1" min="0" max="20" class="border p-2 w-full rounded" required /></div>
                     <div><label class="block text-sm font-medium">CA2 (0-20)</label><input type="number" id="editCa2" min="0" max="20" class="border p-2 w-full rounded" required /></div>
                     <div><label class="block text-sm font-medium">Exam (0-60)</label><input type="number" id="editExam" min="0" max="60" class="border p-2 w-full rounded" required /></div>
@@ -2846,7 +2847,7 @@ table tbody tr:last-child td { border-bottom: none; }
                 var existing = schoolData.results.filter(function(r) { return r.student_id == sid && r.term === term && Number(r.year) === year; });
                 var container = document.getElementById('existingSubjectsList');
                 if (existing.length === 0) { container.innerHTML = '<p class="text-gray-500">No subjects added yet.</p>'; }
-                else { container.innerHTML = existing.map(function(r) { return '<div class="flex justify-between items-center bg-white p-2 rounded-xl shadow-sm mt-2 flex-wrap gap-2"><span class="font-medium">' + escapeHtml(r.subject) + '</span><span>CA1:' + r.ca1 + ' CA2:' + r.ca2 + ' Exam:' + r.exam + ' Total:' + resultTotal(r) + '</span><button class="delete-subject-btn text-red-500" data-id="' + r.id + '">✕</button> <button class="edit-subject-btn text-blue-500 hover:text-blue-700" data-id="' + r.id + '" data-subject="' + escapeHtml(r.subject) + '" data-ca1="' + r.ca1 + '" data-ca2="' + r.ca2 + '" data-exam="' + r.exam + '">📝 Edit</button></div>'; }).join(''); }
+                else { container.innerHTML = existing.map(function(r) { return '<div class="flex justify-between items-center bg-white p-2 rounded-xl shadow-sm mt-2 flex-wrap gap-2"><span class="font-medium">' + escapeHtml(r.subject) + ' (' + escapeHtml(String(r.year)) + ')</span><span>CA1:' + r.ca1 + ' CA2:' + r.ca2 + ' Exam:' + r.exam + ' Total:' + resultTotal(r) + '</span><button class="delete-subject-btn text-red-500" data-id="' + r.id + '">✕</button> <button class="edit-subject-btn text-blue-500 hover:text-blue-700" data-id="' + r.id + '" data-subject="' + escapeHtml(r.subject) + '" data-year="' + escapeHtml(String(r.year)) + '" data-ca1="' + r.ca1 + '" data-ca2="' + r.ca2 + '" data-exam="' + r.exam + '">📝 Edit</button></div>'; }).join(''); }
                 document.querySelectorAll('.delete-subject-btn').forEach(function(btn) {
                     btn.addEventListener('click', async function() { if (!confirm('Delete this subject result?')) return; await supabaseClient.from('results').delete().eq('id', this.dataset.id); await refreshData(); loadSubjects(sid); showToast('Subject deleted'); });
                 });
@@ -2854,6 +2855,7 @@ table tbody tr:last-child td { border-bottom: none; }
                     btn.addEventListener('click', function() {
                         document.getElementById('editGradeId').value = this.dataset.id;
                         document.getElementById('editSubject').value = this.dataset.subject;
+                        document.getElementById('editYear').value = this.dataset.year;
                         document.getElementById('editCa1').value = this.dataset.ca1;
                         document.getElementById('editCa2').value = this.dataset.ca2;
                         document.getElementById('editExam').value = this.dataset.exam;
@@ -2933,17 +2935,23 @@ table tbody tr:last-child td { border-bottom: none; }
             form.addEventListener('submit', async function(e) {
                 e.preventDefault();
                 var id = document.getElementById('editGradeId').value;
+                var year = Number(document.getElementById('editYear').value);
                 var ca1 = parseInt(document.getElementById('editCa1').value) || 0;
                 var ca2 = parseInt(document.getElementById('editCa2').value) || 0;
                 var exam = parseInt(document.getElementById('editExam').value) || 0;
+                if (!Number.isInteger(year) || year < 1900 || year > 9999) { showToast('Enter a valid result year', true); return; }
                 if (ca1 < 0 || ca1 > 20 || ca2 < 0 || ca2 > 20 || exam < 0 || exam > 60) { showToast('Invalid marks: CA (0-20), Exam (0-60)', true); return; }
                 showLoading(true);
                 try {
-                    const { error } = await supabaseClient.from('results').update({ ca1: ca1, ca2: ca2, exam: exam }).eq('id', id);
-                    if (error) throw error;
+                    const { error } = await supabaseClient.from('results').update({ year: year, ca1: ca1, ca2: ca2, exam: exam }).eq('id', id);
+                    if (error) {
+                        if (error.code === '23505') throw new Error('A result for this student, subject, term, and year already exists.');
+                        throw error;
+                    }
                     await refreshData();
                     showToast('Grade updated successfully');
                     closeModal('editGradeModal');
+                    document.getElementById('teacherYear').value = year;
                     var sid = document.getElementById('teacherStudentSelect').value;
                     if (sid && typeof window._reloadSubjects === 'function') window._reloadSubjects(sid);
                 } catch (err) { showToast(err.message, true); } finally { showLoading(false); }

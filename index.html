@@ -1949,7 +1949,7 @@ ${isPreNurseryClass(student.academic_class) ? '' : `<div class="row"><span class
             if (adminMode === undefined || adminMode === true) adminMode = true;
             var students = schoolData.students, currentYear = new Date().getFullYear();
             var html = '<div class="card p-6 bg-white rounded-2xl shadow"><h2 class="text-2xl font-bold mb-4">📋 Student Report Card / كشف الدرجات</h2>';
-            if (adminMode) html += '<div class="filter-row"><select id="resultSectionFilter"><option value="all">All Sections</option>' + SECTIONS.map(function(s) { return '<option>' + s + '</option>'; }).join('') + '</select><select id="resultClassFilter"><option value="all">All Classes</option>' + CLASSES.map(function(c) { return '<option>' + c + '</option>'; }).join('') + '</select><input id="resultSearch" placeholder="🔍 Search student" class="flex-1"></div><select id="resultStudentSelect" class="border p-3 w-full mb-4 rounded-xl"></select>';
+            if (adminMode) html += '<div class="filter-row"><select id="resultSectionFilter"><option value="all">All Sections</option>' + SECTIONS.map(function(s) { return '<option>' + s + '</option>'; }).join('') + '</select><select id="resultClassFilter"><option value="all">All Classes</option>' + CLASSES.map(function(c) { return '<option>' + c + '</option>'; }).join('') + '</select><input id="resultSearch" placeholder="🔍 Search student" class="flex-1"></div><select id="resultStudentSelect" class="border p-3 w-full mb-4 rounded-xl"></select><div class="flex gap-2 mb-4"><label for="resultYearSelect" class="font-medium">Year:</label><input type="number" id="resultYearSelect" value="' + currentYear + '" class="border p-2 rounded w-28"><button id="loadResultYearBtn" class="apply-btn px-4 py-2 rounded">Load Result</button></div>';
             if (!adminMode) html += '<div class="flex gap-2 mb-4"><label for="parentYearSelect" class="font-medium">Year:</label><input type="number" id="parentYearSelect" value="' + currentYear + '" class="border p-2 rounded w-28"><button id="parentLoadResultBtn" class="apply-btn px-4 py-2 rounded">Load Result</button></div>';
             html += '<div id="termTabs" class="flex gap-2 mb-5 flex-wrap"></div><div id="reportCardContainer"></div><div class="flex gap-3 mt-5 no-print"><button id="printReportBtn" class="apply-btn px-6 py-2 rounded-full"><i class="fas fa-print mr-2"></i>' + (adminMode ? 'Print Full Report' : 'Print Result Slip') + '</button>' +
                 (adminMode ? '<button id="printResultSlipBtn" class="apply-btn px-6 py-2 rounded-full bg-emerald-600"><i class="fas fa-receipt mr-2"></i>Print Result Slip</button>' : '') + '</div></div>';
@@ -1959,6 +1959,12 @@ ${isPreNurseryClass(student.academic_class) ? '' : `<div class="row"><span class
                 document.getElementById('resultClassFilter').addEventListener('change', filterStudents);
                 document.getElementById('resultSearch').addEventListener('input', filterStudents);
                 document.getElementById('resultStudentSelect').addEventListener('change', function(e) { renderReportCard(e.target.value); });
+                document.getElementById('loadResultYearBtn').addEventListener('click', function() {
+                    var year = parseInt(document.getElementById('resultYearSelect').value, 10);
+                    if (!Number.isInteger(year)) { showToast('Enter a valid year', true); return; }
+                    selectedYear = year;
+                    renderReportCard(document.getElementById('resultStudentSelect').value);
+                });
             }
             var currentTerm = '1st Term', selectedYear = currentYear;
             if (!adminMode) {

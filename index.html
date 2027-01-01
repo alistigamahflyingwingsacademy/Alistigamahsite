@@ -1366,7 +1366,7 @@
             dynamicNav.innerHTML = navHtml;
             var viewMap = {
                 'Dashboard': dashboardView, 'Students': studentsViewEditable, 'Enroll': enrollViewModern,
-                'Results': enhancedResultView, 'Fees': feeManagementEnhanced, 'Unified Staff': unifiedStaffList,
+                'Results': currentUser.role === 'teacher' ? teacherResultEntry : enhancedResultView, 'Fees': feeManagementEnhanced, 'Unified Staff': unifiedStaffList,
                 'Payroll': payrollModule, 'Applicant': applicationsViewEnhanced, 'Download Records': downloadRecordsView,
                 'Announce': announceView, 'Slides': slidesManageView, 'Staff Appraisal': staffAppraisalView,
                 'View Appraisals': viewAppraisalsView, 'Performance Appraisal': performanceAppraisalView,
@@ -2943,10 +2943,17 @@ table tbody tr:last-child td { border-bottom: none; }
                 if (ca1 < 0 || ca1 > 20 || ca2 < 0 || ca2 > 20 || exam < 0 || exam > 60) { showToast('Invalid marks: CA (0-20), Exam (0-60)', true); return; }
                 showLoading(true);
                 try {
-                    const { error } = await supabaseClient.from('results').update({ year: year, ca1: ca1, ca2: ca2, exam: exam }).eq('id', id);
+                    const { data: updatedResult, error } = await supabaseClient.from('results')
+                        .update({ year: year, ca1: ca1, ca2: ca2, exam: exam })
+                        .eq('id', id)
+                        .select('id, year')
+                        .maybeSingle();
                     if (error) {
                         if (error.code === '23505') throw new Error('A result for this student, subject, term, and year already exists.');
                         throw error;
+                    }
+                    if (!updatedResult || Number(updatedResult.year) !== year) {
+                        throw new Error('The result was not updated. Your account may not have permission to change this result.');
                     }
                     await refreshData();
                     showToast('Grade updated successfully');

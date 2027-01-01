@@ -899,6 +899,12 @@
             return 1 + scoredClassmates.filter(function(entry) { return entry.score > studentScore.score; }).length;
         }
 
+        function getOverallPosition(classAverages, studentId) {
+            var studentAverage = classAverages.find(function(entry) { return String(entry.id) === String(studentId); });
+            if (!studentAverage) return null;
+            return 1 + classAverages.filter(function(entry) { return entry.avg > studentAverage.avg; }).length;
+        }
+
         function closeModal(id) {
             const el = document.getElementById(id);
             if (el) el.style.display = 'none';
@@ -1826,8 +1832,8 @@
                 var scores = schoolData.results.filter(function(r) { return resultMatchesPeriod(r, s.id, term, year); });
                 var scoreTotal = scores.reduce(function(sum, sub) { return sum + resultTotal(sub); }, 0);
                 return { id: s.id, avg: scores.length ? scoreTotal / scores.length : 0 };
-            }).sort(function(a, b) { return b.avg - a.avg; });
-            var overallPosition = classAverages.findIndex(function(entry) { return entry.id == studentId; }) + 1;
+            });
+            var overallPosition = getOverallPosition(classAverages, studentId);
             var slipNo = 'AFWA/RES/' + String(Date.now()).slice(-7);
             var subjectRows = subjectsResults.map(function(sub, idx) {
                 var total = resultTotal(sub);
@@ -2058,8 +2064,8 @@ ${isPreNurseryClass(student.academic_class) ? '' : `<div class="row"><span class
                     var sResults = schoolData.results.filter(function(r) { return resultMatchesPeriod(r, s.id, term, year); });
                     var sTotal = sResults.reduce(function(sum, sub) { return sum + resultTotal(sub); }, 0);
                     return { id: s.id, avg: sResults.length ? sTotal / sResults.length : 0 };
-                }).sort(function(a, b) { return b.avg - a.avg; });
-                var overallRank = classAverages.findIndex(function(c) { return c.id == sid; }) + 1;
+                });
+                var overallRank = getOverallPosition(classAverages, sid);
                 var totalStudents = classAverages.length;
                 var subjectRanks = {};
                 subjectsResults.forEach(function(sub) {

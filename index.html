@@ -886,23 +886,20 @@
             var student = schoolData.students.find(function(s) { return String(s.id) === String(studentId); });
             if (!student) return null;
             var classmates = schoolData.students.filter(function(s) {
-                return s.academic_class === student.academic_class && s.section === student.section;
+                return s.academic_class === student.academic_class;
             });
-            var scoredClassmates = classmates.map(function(s) {
+            var scores = classmates.map(function(s) {
                 var result = schoolData.results.find(function(r) {
                     return resultMatchesPeriod(r, s.id, term, year) && resultMatchesSubject(r, subject);
                 });
-                return result ? { id: String(s.id), score: resultTotal(result) } : null;
-            }).filter(function(entry) { return entry !== null; });
-            var studentScore = scoredClassmates.find(function(entry) { return entry.id === String(studentId); });
-            if (!studentScore) return null;
-            return 1 + scoredClassmates.filter(function(entry) { return entry.score > studentScore.score; }).length;
+                return { id: s.id, score: result ? resultTotal(result) : 0 };
+            }).sort(function(a, b) { return b.score - a.score; });
+            return scores.findIndex(function(entry) { return entry.id == studentId; }) + 1;
         }
 
         function getOverallPosition(classAverages, studentId) {
-            var studentAverage = classAverages.find(function(entry) { return String(entry.id) === String(studentId); });
-            if (!studentAverage) return null;
-            return 1 + classAverages.filter(function(entry) { return entry.avg > studentAverage.avg; }).length;
+            var sortedAverages = classAverages.slice().sort(function(a, b) { return b.avg - a.avg; });
+            return sortedAverages.findIndex(function(entry) { return entry.id == studentId; }) + 1;
         }
 
         function closeModal(id) {
